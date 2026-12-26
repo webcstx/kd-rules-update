@@ -43,9 +43,18 @@
 - 「提交申请」按钮保持禁用，点不动；
 - 即使绕过按钮直接调用，代码也会在发请求前拦下并提示先完成验证。
 
-站点密钥写在前端（`data-sitekey="0x4AAAAAAF_m03XPKegNGNal"`），密钥本身不参与签发逻辑。
+站点密钥写在前端（`sitekey = 0x4AAAAAAF_m03XPKegNGNal`），密钥本身不参与签发逻辑。
+
+接入方式（显式渲染）：
+
+- `api.js?render=explicit&onload=tsApiReady` 加载脚本，加载完成后调 `turnstile.render()` 挂到 `#tsBox`；
+- 组件语言跟随页面语言选择器（`zh-cn` / `zh-tw` / `en` / `ja` … 共 20 种，全部在 Cloudflare 支持列表内），切换语言会重新渲染；
+- token 一次性：每次提交申请、每次点击验证完成后都会 `turnstile.reset()`，下一次动作需要新的 token；
+- 出错（含 `110200`）、过期、超时、脚本 8 秒未加载，都会在组件下方给出中文提示，而不是让按钮一直灰着。
 
 > 注意：该 sitekey 需要在 Cloudflare 后台把 `webcat.bbroot.com` 加入对应 widget 的 Hostname Management，否则组件会报 `110200 Domain not authorized` 并渲染失败。
+
+> 安全边界：本站是 GitHub Pages 纯静态站点，没有服务端，因此**没有做 siteverify 服务端校验**。Turnstile token 只作为前端提交门禁，真正的签发动作是与 Cloudflare 无关的 ACME 请求。secret key 不得写进前端；如需服务端校验，必须另建后端（Pages Function / Worker / PHP）并在那里存放 secret。
 
 ## 已知限制
 

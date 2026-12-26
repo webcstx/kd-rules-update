@@ -91,14 +91,121 @@ button{font-family:inherit}
 .footbar .icp:active{color:#0b7a5c}
 .foothost{color:#68727f;text-decoration:none;white-space:nowrap}
 .foothost:active{color:#0b7a5c}
+.tsbox{width:100%;min-height:65px;display:flex;justify-content:center}
+.tsmsg{margin:6px 0 0;font-size:12px;line-height:1.5;color:#68727f;text-align:center}
+.tsmsg.bad{color:#c0392b}
 </style>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <script>
-  window.__tsToken = "";
-  window.tsOk = function(t){ window.__tsToken = t || ""; var b=document.getElementById("btnStart"); if(b){ b.disabled = !window.__tsToken; } };
-  window.tsExpired = function(){ window.__tsToken = ""; var b=document.getElementById("btnStart"); if(b){ b.disabled = true; } };
-  window.tsErr = function(){ window.__tsToken = ""; };
+/* ---------- Cloudflare Turnstile：显式渲染，token 一次性，语言跟随界面语言 ---------- */
+(function () {
+  var SITEKEY = '0x4AAAAAAF_m03XPKegNGNal';
+  window.__tsToken = '';
+  window.__tsWidgetId = null;
+  window.__tsReady = false;
+  window.__tsMountedLang = '';
+  window.__tsFailed = false;
+
+  function el(id) { return document.getElementById(id); }
+
+  function say(msg, bad) {
+    var m = el('tsMsg');
+    if (!m) { return; }
+    m.textContent = msg || '';
+    m.className = 'tsmsg' + (bad ? ' bad' : '');
+  }
+  window.tsSay = say;
+
+  function sync() {
+    var b = el('btnStart');
+    if (!b) { return; }
+    var dom = el('domain');
+    var locked = !!(dom && dom.disabled);
+    b.disabled = locked || !window.__tsToken;
+    if (!b.disabled && window.applyLang && window.tsPickCode) {
+      window.applyLang(window.tsPickCode());
+    }
+  }
+  window.tsSyncButton = sync;
+
+  window.tsSuccess = function (token) {
+    window.__tsToken = token || '';
+    window.__tsFailed = false;
+    if (window.__tsToken) { say(''); }
+    sync();
+  };
+
+  window.tsExpire = function (msg) {
+    window.__tsToken = '';
+    sync();
+    say(msg || '验证已过期，请重新验证', true);
+  };
+
+  window.tsError = function (code) {
+    window.__tsToken = '';
+    window.__tsFailed = true;
+    sync();
+    var c = String(code || '');
+    if (c === '110200') { say('人机验证未通过：当前域名不在该组件的授权列表里（110200）', true); return; }
+    say('人机验证出错' + (c ? '（错误码 ' + c + '）' : '') + '，请刷新重试', true);
+  };
+
+  window.tsApiReady = function () {
+    window.__tsReady = true;
+    window.tsMount(true);
+  };
+
+  window.tsMount = function (force) {
+    var box = el('tsBox');
+    if (!box) { return; }
+    if (!window.__tsReady || !window.turnstile) { return; }
+    var lang = (window.tsLangCode ? window.tsLangCode() : 'auto');
+    if (!force && window.__tsWidgetId !== null && window.__tsMountedLang === lang) { return; }
+    try {
+      if (window.__tsWidgetId !== null) { window.turnstile.remove(window.__tsWidgetId); }
+    } catch (e) {}
+    window.__tsWidgetId = null;
+    window.__tsToken = '';
+    window.__tsFailed = false;
+    sync();
+    try {
+      window.__tsWidgetId = window.turnstile.render(box, {
+        sitekey: SITEKEY,
+        theme: 'light',
+        size: 'flexible',
+        appearance: 'always',
+        language: lang,
+        action: 'issue',
+        callback: function (token) { window.tsSuccess(token); },
+        'error-callback': function (code) { window.tsError(code); },
+        'expired-callback': function () { window.tsExpire('验证已过期，请再验一次'); },
+        'timeout-callback': function () { window.tsExpire('验证超时，请再试一次'); }
+      });
+      window.__tsMountedLang = lang;
+      say('');
+    } catch (e) {
+      say('验证组件加载失败，请刷新页面重试', true);
+    }
+  };
+
+  window.tsReset = function () {
+    window.__tsToken = '';
+    sync();
+    try {
+      if (window.__tsWidgetId !== null) { window.turnstile.reset(window.__tsWidgetId); }
+    } catch (e) {}
+  };
+
+  window.tsWatch = function () {
+    window.setTimeout(function () {
+      if (window.__tsFailed) { return; }
+      if (!window.__tsReady || window.__tsWidgetId === null) {
+        say('人机验证组件没能加载出来，多半是网络访问不了 challenges.cloudflare.com，刷新或换网络再试', true);
+      }
+    }, 8000);
+  };
+})();
 </script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=tsApiReady" async defer></script>
 </head>
 <body>
 
@@ -149,7 +256,8 @@ button{font-family:inherit}
       <h2>要签发的域名</h2>
       <input class="field" id="domain" type="text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="example.com">
       <div style="height:12px"></div>
-      <div class="cf-turnstile" data-sitekey="0x4AAAAAAF_m03XPKegNGNal" data-theme="light" data-language="zh-cn" data-callback="tsOk" data-expired-callback="tsExpired" data-error-callback="tsErr"></div>
+      <div id="tsBox" class="tsbox"></div>
+      <p id="tsMsg" class="tsmsg" aria-live="polite"></p>
       <div style="height:10px"></div>
       <button class="btn" id="btnStart" disabled>提交申请</button>
     </div>
@@ -661,6 +769,7 @@ button{font-family:inherit}
           localStorage.removeItem(K_USED);
           unlockUI();
           toast('把 TXT 记录加到 DNS 里');
+          if (window.tsReset) { window.tsReset(); }
         });
       })
       .catch(function (e) {
@@ -687,6 +796,7 @@ button{font-family:inherit}
           saveFlow();
           renderFlow();
         }
+        if (window.tsReset) { window.tsReset(); }
       });
   }
 
@@ -794,6 +904,7 @@ button{font-family:inherit}
         // 完成即解锁：这一次结束，可以提交另一个域名
         localStorage.removeItem(K_USED);
         unlockUI();
+        if (window.tsReset) { window.tsReset(); }
       })
       .catch(function (e) {
         log('出错：' + e.message, 'err');
@@ -801,6 +912,7 @@ button{font-family:inherit}
         setNet('off', '失败');
         var b2 = $('#btnVerify');
         if (b2) { b2.disabled = false; b2.textContent = '我已完成解析，开始验证'; }
+        if (window.tsReset) { window.tsReset(); }
       });
   }
 
@@ -897,6 +1009,13 @@ button{font-family:inherit}
     try { document.documentElement.lang = code; } catch (e) {}
   }
 
+  /* ---------- Turnstile 接入 ---------- */
+  var TS_LANG = { 'zh-CN': 'zh-cn', 'zh-TW': 'zh-tw', 'en': 'en', 'ja': 'ja', 'ko': 'ko',
+    'fr': 'fr', 'de': 'de', 'es': 'es', 'pt': 'pt', 'ru': 'ru', 'it': 'it', 'ar': 'ar',
+    'th': 'th', 'vi': 'vi', 'id': 'id', 'ms': 'ms', 'tr': 'tr', 'hi': 'hi', 'nl': 'nl', 'pl': 'pl' };
+  window.tsPickCode = function () { return pickLang(); };
+  window.tsLangCode = function () { return TS_LANG[pickLang()] || 'auto'; };
+
   /* ---------- 初始化 ---------- */
   function init() {
     var tabs = document.querySelectorAll('.tab');
@@ -912,10 +1031,13 @@ button{font-family:inherit}
       var cur = pickLang();
       lp.value = (savedLang === 'auto' || (savedLang && I18N[savedLang])) ? savedLang : 'auto';
       applyLang(cur);
+      if (window.tsMount) { window.tsMount(false); }
+      if (window.tsWatch) { window.tsWatch(); }
       lp.addEventListener('change', function () {
         localStorage.setItem(K_LANG, lp.value);
         var code = lp.value === 'auto' ? sysLang() : lp.value;
         applyLang(code);
+        if (window.tsMount) { window.tsMount(true); }
         if ($('#btnStart') && !$('#btnStart').disabled) { $('#btnStart').textContent = (I18N[code] || I18N['zh-CN']).b; }
       });
     }
